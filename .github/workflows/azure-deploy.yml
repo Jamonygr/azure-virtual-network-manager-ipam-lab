@@ -41,6 +41,7 @@ env:
 jobs:
   preflight:
     name: Backend-free checks
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -50,7 +51,7 @@ jobs:
 
   plan:
     name: Plan ${{ inputs.environment }}
-    if: inputs.action != 'destroy'
+    if: github.ref == 'refs/heads/main' && inputs.action != 'destroy'
     needs: preflight
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
@@ -174,7 +175,7 @@ jobs:
 
   destroy:
     name: Destroy ${{ inputs.environment }}
-    if: inputs.action == 'destroy' && inputs.destroy_confirm == format('DESTROY {0}', inputs.environment)
+    if: github.ref == 'refs/heads/main' && inputs.action == 'destroy' && inputs.destroy_confirm == format('DESTROY {0}', inputs.environment)
     needs: preflight
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}-destroy
@@ -232,4 +233,13 @@ jobs:
     steps:
       - run: |
           echo 'Destroy blocked. Enter exactly: DESTROY ${{ inputs.environment }}' >&2
+          exit 1
+
+  invalid-ref:
+    name: Reject non-main deployment
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'Azure plan, apply, and destroy are restricted to the main branch.' >&2
           exit 1
