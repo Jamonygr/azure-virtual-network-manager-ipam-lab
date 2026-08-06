@@ -1,0 +1,3 @@
+# Trivy suppressions belong here only when they are documented in
+# SECURITY_EXCEPTIONS.md with scope, rationale, and review guidance.
+misconfigurations: []

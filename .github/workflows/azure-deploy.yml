@@ -1,0 +1,235 @@
+name: Azure plan, apply, or destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment profile
+        required: true
+        default: cheap-lab
+        type: choice
+        options: [cheap-lab, hub-spoke, mesh, standard]
+      action:
+        description: Terraform action
+        required: true
+        default: plan
+        type: choice
+        options: [plan, apply, destroy]
+      destroy_confirm:
+        description: Type "DESTROY <environment>" for a destroy
+        required: false
+        type: string
+
+concurrency:
+  group: avnm-ipam-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: 1.15.8
+  TF_IN_AUTOMATION: true
+  TF_INPUT: false
+  ARM_USE_OIDC: true
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  STATE_KEY: ${{ inputs.environment }}.terraform.tfstate
+
+jobs:
+  preflight:
+    name: Backend-free checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/terraform-checks
+        with:
+          terraform-version: ${{ env.TF_VERSION }}
+
+  plan:
+    name: Plan ${{ inputs.environment }}
+    if: inputs.action != 'destroy'
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Initialize remote state
+        shell: bash
+        run: |
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="resource_group_name=${{ secrets.TF_STATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ secrets.TF_STATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ secrets.TF_STATE_CONTAINER }}" \
+            -backend-config="key=$STATE_KEY" \
+            -backend-config="use_oidc=true" \
+            -backend-config="client_id=$ARM_CLIENT_ID" \
+            -backend-config="tenant_id=$ARM_TENANT_ID" \
+            -backend-config="subscription_id=$ARM_SUBSCRIPTION_ID"
+      - name: Create ephemeral probe key
+        shell: bash
+        run: |
+          : > lab_key.pub
+          if grep --quiet --extended-regexp '^deploy_test_vms[[:space:]]*=[[:space:]]*true' "environments/${{ inputs.environment }}.tfvars"; then
+            ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/avnm-lab-key"
+            cp "$RUNNER_TEMP/avnm-lab-key.pub" lab_key.pub
+            echo "TF_VAR_admin_ssh_public_key=$(cat lab_key.pub)" >> "$GITHUB_ENV"
+          fi
+      - name: Create saved plan
+        run: terraform plan -no-color -out=tfplan -var-file="environments/${{ inputs.environment }}.tfvars"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tfplan-${{ inputs.environment }}-${{ github.sha }}
+          path: |
+            tfplan
+            lab_key.pub
+          if-no-files-found: error
+          retention-days: 1
+
+  apply:
+    name: Apply ${{ inputs.environment }}
+    if: inputs.action == 'apply'
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}-apply
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tfplan-${{ inputs.environment }}-${{ github.sha }}
+          path: .
+      - name: Restore probe input
+        shell: bash
+        run: |
+          if [[ -s lab_key.pub ]]; then
+            echo "TF_VAR_admin_ssh_public_key=$(cat lab_key.pub)" >> "$GITHUB_ENV"
+          fi
+      - name: Initialize remote state
+        shell: bash
+        run: |
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="resource_group_name=${{ secrets.TF_STATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ secrets.TF_STATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ secrets.TF_STATE_CONTAINER }}" \
+            -backend-config="key=$STATE_KEY" \
+            -backend-config="use_oidc=true" \
+            -backend-config="client_id=$ARM_CLIENT_ID" \
+            -backend-config="tenant_id=$ARM_TENANT_ID" \
+            -backend-config="subscription_id=$ARM_SUBSCRIPTION_ID"
+      - name: Apply reviewed plan
+        run: terraform apply -no-color -auto-approve tfplan
+      - name: Install Azure CLI extensions
+        run: |
+          az extension add --name virtual-network-manager --upgrade --yes
+          az extension add --name resource-graph --upgrade --yes
+      - name: Run live validation
+        shell: pwsh
+        run: |
+          $topology = terraform output -raw topology_mode
+          $probeCount = (terraform output -json probe_private_ip_addresses | ConvertFrom-Json).PSObject.Properties.Count
+          if ($probeCount -ge 2) {
+            ./scripts/invoke-live-validation.ps1 -ExpectedTopology $topology
+          } else {
+            ./scripts/invoke-live-validation.ps1 -ExpectedTopology $topology -SkipTrafficTests
+          }
+      - name: Confirm idempotence
+        shell: bash
+        run: |
+          set +e
+          terraform plan -detailed-exitcode -no-color -var-file="environments/${{ inputs.environment }}.tfvars"
+          result=$?
+          set -e
+          if [[ $result -eq 0 ]]; then
+            echo "Second plan is idempotent."
+          elif [[ $result -eq 2 ]]; then
+            echo "Second plan detected drift." >&2
+            exit 1
+          else
+            exit "$result"
+          fi
+
+  destroy:
+    name: Destroy ${{ inputs.environment }}
+    if: inputs.action == 'destroy' && inputs.destroy_confirm == format('DESTROY {0}', inputs.environment)
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}-destroy
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Initialize remote state
+        shell: bash
+        run: |
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="resource_group_name=${{ secrets.TF_STATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ secrets.TF_STATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ secrets.TF_STATE_CONTAINER }}" \
+            -backend-config="key=$STATE_KEY" \
+            -backend-config="use_oidc=true" \
+            -backend-config="client_id=$ARM_CLIENT_ID" \
+            -backend-config="tenant_id=$ARM_TENANT_ID" \
+            -backend-config="subscription_id=$ARM_SUBSCRIPTION_ID"
+      - name: Create ephemeral validation key
+        shell: bash
+        run: |
+          if grep --quiet --extended-regexp '^deploy_test_vms[[:space:]]*=[[:space:]]*true' "environments/${{ inputs.environment }}.tfvars"; then
+            ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/avnm-destroy-key"
+            echo "TF_VAR_admin_ssh_public_key=$(cat "$RUNNER_TEMP/avnm-destroy-key.pub")" >> "$GITHUB_ENV"
+          fi
+      - name: Back up state
+        shell: bash
+        run: terraform state pull > "state-${{ inputs.environment }}-${{ github.run_id }}.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: state-before-destroy-${{ inputs.environment }}-${{ github.run_id }}
+          path: state-${{ inputs.environment }}-${{ github.run_id }}.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Destroy in dependency order
+        run: terraform destroy -no-color -auto-approve -var-file="environments/${{ inputs.environment }}.tfvars"
+      - name: Confirm state is empty
+        shell: bash
+        run: test -z "$(terraform state list)"
+
+  invalid-destroy-confirmation:
+    name: Reject invalid destroy confirmation
+    if: inputs.action == 'destroy' && inputs.destroy_confirm != format('DESTROY {0}', inputs.environment)
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'Destroy blocked. Enter exactly: DESTROY ${{ inputs.environment }}' >&2
+          exit 1

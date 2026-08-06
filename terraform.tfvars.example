@@ -1,0 +1,18 @@
+subscription_id = "00000000-0000-0000-0000-000000000000"
+environment     = "hub-spoke"
+location        = "westeurope"
+owner           = "Your Name"
+topology_mode   = "HubAndSpoke"
+
+workload_names = ["app", "data"]
+
+ipam_root_prefix          = "10.0.0.0/8"
+ipam_hub_pool_prefix      = "10.0.0.0/12"
+ipam_workload_pool_prefix = "10.16.0.0/12"
+
+firewall_sku_tier = "Basic"
+deploy_test_vms   = false
+enable_diagnostics = false
+
+# Required only when deploy_test_vms = true. Prefer TF_VAR_admin_ssh_public_key.
+# admin_ssh_public_key = "ssh-ed25519 AAAA... lab-user"

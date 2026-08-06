@@ -1,0 +1,36 @@
+# Terraform working directories and state
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+
+# Local variable files can contain subscription-specific values
+terraform.tfvars
+*.auto.tfvars
+*.auto.tfvars.json
+!terraform.tfvars.example
+!environments/*.tfvars
+
+# Terraform CLI configuration
+.terraformrc
+terraform.rc
+
+# Test, scanner, and editor output
+coverage.out
+*.sarif
+.infracost/
+.idea/
+.vscode/
+*.swp
+*.tmp
+
+# Generated local keys must never be committed
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+lab_key.pub
+state-*.json

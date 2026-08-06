@@ -1,0 +1,45 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "module.hub.azurerm_virtual_network.this",
+      "type": "azurerm_virtual_network",
+      "change": { "after": { "address_space": null } }
+    },
+    {
+      "address": "module.hub.azurerm_subnet.this",
+      "type": "azurerm_subnet",
+      "change": { "after": { "default_outbound_access_enabled": false } }
+    },
+    {
+      "address": "azurerm_network_manager.this",
+      "type": "azurerm_network_manager",
+      "change": { "after": { "scope_accesses": ["Connectivity", "SecurityAdmin", "Routing"] } }
+    },
+    {
+      "address": "module.firewall.azurerm_firewall.this",
+      "type": "azurerm_firewall",
+      "change": {
+        "after": {
+          "sku_tier": "Basic",
+          "management_ip_configuration": [{ "name": "management" }]
+        }
+      }
+    },
+    {
+      "address": "module.avnm.azurerm_network_manager_routing_configuration.firewall",
+      "type": "azurerm_network_manager_routing_configuration",
+      "change": { "after": { "route_table_usage_mode": "ManagedOnly" } }
+    },
+    {
+      "address": "module.avnm.azapi_resource.default_to_firewall",
+      "type": "azapi_resource",
+      "change": {
+        "after": {
+          "type": "Microsoft.Network/networkManagers/routingConfigurations/ruleCollections/rules@2025-01-01",
+          "body": { "properties": { "nextHop": { "nextHopType": "VirtualAppliance", "nextHopAddress": "10.0.0.4" } } }
+        }
+      }
+    }
+  ]
+}

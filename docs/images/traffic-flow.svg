@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">Hub-spoke and mesh traffic flow comparison</title>
+  <desc id="desc">Hub-spoke workload traffic follows the central firewall, while mesh introduces a more-specific direct workload route. Internet and broad private routes remain directed to the firewall in both modes.</desc>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#081525"/><stop offset="1" stop-color="#17223f"/></linearGradient>
+    <marker id="cyanArrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0 0L0 6L9 3z" fill="#38bdf8"/></marker>
+    <marker id="greenArrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0 0L0 6L9 3z" fill="#34d399"/></marker>
+    <style>
+      .title{font:700 30px 'Segoe UI',sans-serif;fill:#fff}.sub{font:15px 'Segoe UI',sans-serif;fill:#bcd5e8}.head{font:700 22px 'Segoe UI',sans-serif;fill:#fff}.label{font:700 15px 'Segoe UI',sans-serif;fill:#fff}.body{font:13px 'Segoe UI',sans-serif;fill:#cce3f2}.panel{fill:#0d263e;stroke:#315b79;stroke-width:2}.node{fill:#133954;stroke:#38bdf8;stroke-width:2}.fw{fill:#56352d;stroke:#fb923c;stroke-width:2}.internet{fill:#26344a;stroke:#94a3b8;stroke-width:2}.route{stroke:#38bdf8;stroke-width:4;fill:none;marker-end:url(#cyanArrow)}.direct{stroke:#34d399;stroke-width:5;fill:none;marker-end:url(#greenArrow)}.muted{stroke:#64748b;stroke-width:2;stroke-dasharray:7 7;fill:none}
+    </style>
+  </defs>
+  <rect width="1200" height="760" rx="22" fill="url(#bg2)"/>
+  <text x="48" y="55" class="title">Traffic behavior after one variable changes</text>
+  <text x="48" y="84" class="sub">The centrally managed routes stay constant; topology-specific, more-specific routes determine east-west flow.</text>
+
+  <rect x="45" y="120" width="535" height="555" rx="18" class="panel"/>
+  <text x="75" y="160" class="head">HubAndSpoke</text><text x="75" y="185" class="sub">Isolated spokes · central inspection</text>
+  <rect x="95" y="250" width="150" height="80" rx="13" class="node"/><text x="132" y="284" class="label">App probe</text><text x="123" y="307" class="body">workload /16</text>
+  <rect x="385" y="250" width="150" height="80" rx="13" class="node"/><text x="420" y="284" class="label">Data probe</text><text x="413" y="307" class="body">workload /16</text>
+  <rect x="240" y="410" width="155" height="86" rx="13" class="fw"/><text x="268" y="445" class="label">Azure Firewall</text><text x="271" y="470" class="body">10/8 + 0/0 next hop</text>
+  <rect x="240" y="565" width="155" height="62" rx="31" class="internet"/><text x="286" y="602" class="label">Internet</text>
+  <path d="M170 330 C170 390 250 390 285 410" class="route"/><path d="M350 410 C385 390 460 390 460 330" class="route"/><path d="M318 496 V565" class="route"/>
+  <path d="M245 290 H385" class="muted"/><text x="274" y="278" class="body">no direct spoke route</text>
+  <text x="80" y="650" class="body">TCP/8080 succeeds through policy-controlled firewall rules.</text>
+
+  <rect x="620" y="120" width="535" height="555" rx="18" class="panel"/>
+  <text x="650" y="160" class="head">Mesh</text><text x="650" y="185" class="sub">Regional direct connectivity · same egress control</text>
+  <rect x="670" y="250" width="150" height="80" rx="13" class="node"/><text x="707" y="284" class="label">App probe</text><text x="698" y="307" class="body">workload /16</text>
+  <rect x="960" y="250" width="150" height="80" rx="13" class="node"/><text x="995" y="284" class="label">Data probe</text><text x="988" y="307" class="body">workload /16</text>
+  <rect x="815" y="410" width="155" height="86" rx="13" class="fw"/><text x="843" y="445" class="label">Azure Firewall</text><text x="846" y="470" class="body">10/8 + 0/0 next hop</text>
+  <rect x="815" y="565" width="155" height="62" rx="31" class="internet"/><text x="861" y="602" class="label">Internet</text>
+  <path d="M820 290 H960" class="direct"/><text x="837" y="273" class="body">more-specific direct route</text>
+  <path d="M745 330 C745 390 825 390 860 410" class="muted"/><path d="M925 410 C960 390 1035 390 1035 330" class="muted"/>
+  <path d="M893 496 V565" class="route"/>
+  <text x="655" y="650" class="body">Workload next hop bypasses firewall; Internet remains inspected.</text>
+
+  <rect x="285" y="700" width="630" height="36" rx="9" fill="#112f46"/>
+  <text x="317" y="723" class="body">Security admin rules remain effective in both modes, including outbound TCP/445 deny.</text>
+</svg>

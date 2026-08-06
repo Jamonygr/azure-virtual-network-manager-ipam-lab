@@ -1,0 +1,8 @@
+title = "azure-virtual-network-manager-ipam-lab"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Terraform provider lock hashes are checksums, not credentials"
+paths = ['''\.terraform\.lock\.hcl$''']

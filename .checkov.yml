@@ -1,0 +1,16 @@
+compact: true
+directory:
+  - .
+download-external-modules: false
+evaluate-variables: true
+framework:
+  - terraform
+quiet: true
+skip-check:
+  - CKV_AZURE_50
+  - CKV_AZURE_220
+  - CKV2_AZURE_31
+skip-path:
+  - .terraform
+  - tests
+soft-fail: false

@@ -1,0 +1,40 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "azurerm_virtual_network.bad",
+      "type": "azurerm_virtual_network",
+      "change": { "after": { "address_space": ["10.99.0.0/16"] } }
+    },
+    {
+      "address": "azurerm_subnet.bad",
+      "type": "azurerm_subnet",
+      "change": { "after": { "default_outbound_access_enabled": true } }
+    },
+    {
+      "address": "azurerm_network_manager.bad",
+      "type": "azurerm_network_manager",
+      "change": { "after": { "scope_accesses": ["Connectivity"] } }
+    },
+    {
+      "address": "azurerm_firewall.bad",
+      "type": "azurerm_firewall",
+      "change": { "after": { "sku_tier": "Basic", "management_ip_configuration": [] } }
+    },
+    {
+      "address": "azurerm_network_manager_routing_configuration.bad",
+      "type": "azurerm_network_manager_routing_configuration",
+      "change": { "after": { "route_table_usage_mode": "UserDefinedRouting" } }
+    },
+    {
+      "address": "azapi_resource.bad_route",
+      "type": "azapi_resource",
+      "change": {
+        "after": {
+          "type": "Microsoft.Network/networkManagers/routingConfigurations/ruleCollections/rules@2025-01-01",
+          "body": { "properties": { "nextHop": { "nextHopType": "None", "nextHopAddress": "" } } }
+        }
+      }
+    }
+  ]
+}
