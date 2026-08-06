@@ -53,9 +53,19 @@ $managerName = $managerMatch.Groups['name'].Value
 do {
   $pending = [System.Collections.Generic.List[string]]::new()
   foreach ($deploymentType in @('Connectivity', 'SecurityAdmin', 'Routing')) {
-    $status = az network manager list-deploy-status --network-manager-name $managerName --resource-group $managerGroup --deployment-types $deploymentType --regions (Get-OutputValue 'location') --output json --only-show-errors | ConvertFrom-Json
-    $statusJson = $status | ConvertTo-Json -Depth 20 -Compress
-    if ($LASTEXITCODE -ne 0 -or $statusJson -notmatch '(?i)succeeded') { $pending.Add($deploymentType) }
+    # az network manager list-deploy-status rejects 'Routing' on current CLI builds, so query ARM directly.
+    $statusUri = "https://management.azure.com$networkManagerId/listDeploymentStatus?api-version=2024-05-01"
+    $bodyFile = New-TemporaryFile
+    try {
+      # PowerShell mangles inline JSON quoting for az, so pass the body via file.
+      @{ regions = @((Get-OutputValue 'location')); deploymentTypes = @($deploymentType) } | ConvertTo-Json -Compress | Set-Content -Path $bodyFile -Encoding ascii -NoNewline
+      $status = az rest --method post --uri $statusUri --body "@$bodyFile" --headers 'Content-Type=application/json' --output json --only-show-errors | ConvertFrom-Json
+    }
+    finally {
+      Remove-Item $bodyFile -ErrorAction SilentlyContinue
+    }
+    $succeeded = @($status.value | Where-Object { $_.deploymentStatus -match '^(?i)(Deployed|Succeeded)$' })
+    if ($LASTEXITCODE -ne 0 -or $succeeded.Count -eq 0) { $pending.Add($deploymentType) }
   }
   if ($pending.Count -eq 0) { break }
   if ((Get-Date) -ge $deadline) { throw "Timed out waiting for AVNM deployment types: $($pending -join ', ')" }
@@ -157,12 +167,14 @@ if (-not $SkipTrafficTests) {
     }
   }
 
-  $httpsScript = "curl --fail --silent --show-error --max-time 30 https://www.microsoft.com >/dev/null && echo HTTPS_OK"
-  $https = az vm run-command invoke --ids $sourceVmId --command-id RunShellScript --scripts $httpsScript --query 'value[0].message' --output tsv --only-show-errors
+  # Data-path convergence can lag the control plane, so retry inside the VM.
+  $httpsScript = "for i in 1 2 3 4; do curl --fail --silent --show-error --max-time 30 https://www.microsoft.com >/dev/null && echo HTTPS_OK && exit 0; sleep 15; done; echo HTTPS_FAILED"
+  # Join run-command output: -notmatch on a string array filters lines instead of returning a boolean.
+  $https = @(az vm run-command invoke --ids $sourceVmId --command-id RunShellScript --scripts $httpsScript --query 'value[0].message' --output tsv --only-show-errors) -join "`n"
   if ($LASTEXITCODE -ne 0 -or $https -notmatch 'HTTPS_OK') { throw 'Approved HTTPS egress did not succeed through Azure Firewall.' }
 
   $smbScript = "if timeout 10 bash -c '</dev/tcp/1.1.1.1/445' 2>/dev/null; then echo SMB_OPEN; else echo SMB_BLOCKED; fi"
-  $smb = az vm run-command invoke --ids $sourceVmId --command-id RunShellScript --scripts $smbScript --query 'value[0].message' --output tsv --only-show-errors
+  $smb = @(az vm run-command invoke --ids $sourceVmId --command-id RunShellScript --scripts $smbScript --query 'value[0].message' --output tsv --only-show-errors) -join "`n"
   if ($LASTEXITCODE -ne 0 -or $smb -notmatch 'SMB_BLOCKED' -or $smb -match 'SMB_OPEN') { throw 'Outbound TCP/445 was not centrally denied.' }
 }
 

@@ -4,12 +4,14 @@
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
 | <a name="requirement_azapi"></a> [azapi](#requirement\_azapi) | >= 2.11.0, < 3.0.0 |
+| <a name="requirement_time"></a> [time](#requirement\_time) | >= 0.13.0, < 1.0.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
 | <a name="provider_azapi"></a> [azapi](#provider\_azapi) | >= 2.11.0, < 3.0.0 |
+| <a name="provider_time"></a> [time](#provider\_time) | >= 0.13.0, < 1.0.0 |
 
 ## Resources
 
@@ -18,6 +20,7 @@
 | [azapi_resource.hub](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) | resource |
 | [azapi_resource.root](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) | resource |
 | [azapi_resource.workload](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) | resource |
+| [time_sleep.ipam_settle](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
 
 ## Inputs
 

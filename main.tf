@@ -45,6 +45,11 @@ resource "azurerm_network_manager" "this" {
 
   scope_accesses = ["Connectivity", "SecurityAdmin", "Routing"]
   tags           = local.common_tags
+
+  # The Network Manager RP rewrites tag keys to camelCase, causing a permadiff.
+  lifecycle {
+    ignore_changes = [tags]
+  }
 }
 
 module "ipam" {
@@ -154,12 +159,9 @@ resource "azurerm_monitor_diagnostic_setting" "network_manager" {
   target_resource_id         = azurerm_network_manager.this.id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.this[0].id
 
+  # Network Manager supports log export only; metric export is rejected.
   enabled_log {
     category_group = "allLogs"
-  }
-
-  enabled_metric {
-    category = "AllMetrics"
   }
 }
 

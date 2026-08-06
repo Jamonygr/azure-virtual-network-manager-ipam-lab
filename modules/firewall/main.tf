@@ -31,16 +31,22 @@ resource "azurerm_public_ip" "management" {
 }
 
 resource "azurerm_firewall_policy" "this" {
-  name                     = var.policy_name
-  resource_group_name      = var.resource_group_name
-  location                 = var.location
-  sku                      = var.sku_tier
-  threat_intelligence_mode = "Deny"
+  name                = var.policy_name
+  resource_group_name = var.resource_group_name
+  location            = var.location
+  sku                 = var.sku_tier
+  # Basic tier only supports threat intelligence in alert mode.
+  threat_intelligence_mode = var.sku_tier == "Basic" ? "Alert" : "Deny"
   private_ip_ranges        = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
   tags                     = var.tags
 
-  dns {
-    proxy_enabled = true
+  # DNS proxy is a Standard/Premium-only feature.
+  dynamic "dns" {
+    for_each = var.sku_tier == "Basic" ? [] : [1]
+
+    content {
+      proxy_enabled = true
+    }
   }
 }
 
@@ -87,8 +93,9 @@ resource "azurerm_firewall" "this" {
   sku_name            = "AZFW_VNet"
   sku_tier            = var.sku_tier
   firewall_policy_id  = azurerm_firewall_policy.this.id
-  threat_intel_mode   = "Deny"
-  tags                = var.tags
+  # Mirrors the attached policy; Basic tier only supports alert mode.
+  threat_intel_mode = var.sku_tier == "Basic" ? "Alert" : "Deny"
+  tags              = var.tags
 
   ip_configuration {
     name                 = "data"

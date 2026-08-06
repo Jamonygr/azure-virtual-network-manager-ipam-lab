@@ -2,6 +2,16 @@
 # AVNM IPAM POOLS - STABLE 2025-05-01 API THROUGH AZAPI
 # =============================================================================
 
+# ARM releases nested pool records asynchronously; without this destroy-time
+# pause the network manager delete races the pool cleanup and returns 409.
+resource "time_sleep" "ipam_settle" {
+  destroy_duration = "90s"
+
+  triggers = {
+    network_manager_id = var.network_manager_id
+  }
+}
+
 resource "azapi_resource" "root" {
   type      = "Microsoft.Network/networkManagers/ipamPools@2025-05-01"
   name      = var.root_pool_name
@@ -19,6 +29,7 @@ resource "azapi_resource" "root" {
   }
 
   response_export_values = ["id", "properties.addressPrefixes", "properties.provisioningState"]
+  depends_on             = [time_sleep.ipam_settle]
 }
 
 resource "azapi_resource" "hub" {

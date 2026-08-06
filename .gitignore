@@ -7,6 +7,12 @@ tfplan
 crash.log
 crash.*.log
 
+# Local override files (e.g. temporary local backend for disposable runs)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
 # Local variable files can contain subscription-specific values
 terraform.tfvars
 *.auto.tfvars

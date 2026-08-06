@@ -91,3 +91,15 @@ resource "azurerm_linux_virtual_machine" "this" {
 
   boot_diagnostics {}
 }
+
+# Required by Network Watcher connectivity checks used in live validation.
+resource "azurerm_virtual_machine_extension" "network_watcher" {
+  name                       = "NetworkWatcherAgent"
+  virtual_machine_id         = azurerm_linux_virtual_machine.this.id
+  publisher                  = "Microsoft.Azure.NetworkWatcher"
+  type                       = "NetworkWatcherAgentLinux"
+  type_handler_version       = "1.4"
+  auto_upgrade_minor_version = true
+  automatic_upgrade_enabled  = true
+  tags                       = var.tags
+}

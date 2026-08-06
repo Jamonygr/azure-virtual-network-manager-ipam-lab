@@ -156,9 +156,9 @@ resource "azurerm_network_manager_admin_rule" "allow_management_ssh" {
   direction                = "Inbound"
   priority                 = 100
   protocol                 = "Tcp"
-  source_port_ranges       = ["*"]
-  destination_port_ranges  = ["22"]
-  description              = "Narrow break-glass SSH path from the hub management subnet"
+  # Security admin rules reject "*"; omitted source ports mean any port.
+  destination_port_ranges = ["22"]
+  description             = "Narrow break-glass SSH path from the hub management subnet"
 
   source {
     address_prefix_type = "IPPrefix"
@@ -178,9 +178,8 @@ resource "azurerm_network_manager_admin_rule" "deny_inbound_internet" {
   direction                = "Inbound"
   priority                 = 200
   protocol                 = "Any"
-  source_port_ranges       = ["*"]
-  destination_port_ranges  = ["*"]
-  description              = "Deny unsolicited inbound Internet traffic to workload VNets"
+  # No port ranges: protocol Any matches every port.
+  description = "Deny unsolicited inbound Internet traffic to workload VNets"
 
   source {
     address_prefix_type = "ServiceTag"
@@ -200,9 +199,9 @@ resource "azurerm_network_manager_admin_rule" "deny_outbound_smb" {
   direction                = "Outbound"
   priority                 = 300
   protocol                 = "Tcp"
-  source_port_ranges       = ["*"]
-  destination_port_ranges  = ["445"]
-  description              = "Block SMB to the Internet across every workload VNet"
+  # Security admin rules reject "*"; omitted source ports mean any port.
+  destination_port_ranges = ["445"]
+  description             = "Block SMB to the Internet across every workload VNet"
 
   source {
     address_prefix_type = "IPPrefix"
